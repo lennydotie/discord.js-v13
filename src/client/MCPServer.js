@@ -111,12 +111,12 @@ class MCPServer {
       'Fetch messages from a channel (newest first). Use before/after/around to paginate.',
       {
         channel_id: id,
-        limit: z.number().int().min(1).max(100).default(50),
+        limit: z.int().min(1).max(100).optional(),
         before: id.optional(),
         after: id.optional(),
         around: id.optional(),
       },
-      async ({ channel_id, limit, before, after, around }) =>
+      async ({ channel_id, limit = 50, before, after, around }) =>
         (await fetchChannel(channel_id)).messages.fetch({ limit, before, after, around }).then(c => c.map(message)),
     );
 
