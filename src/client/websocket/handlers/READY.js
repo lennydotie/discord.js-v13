@@ -37,7 +37,8 @@ module.exports = (client, { d: data }, shard) => {
 
   // Read states (versioned object with `entries`, or a plain array)
   client.readStates.clear();
-  for (const r of data.read_state?.entries ?? data.read_state ?? []) {
+  const states = data.read_state;
+  for (const r of (Array.isArray(states) ? states : states?.entries) ?? []) {
     if (r.read_state_type) continue; // Non-channel read states
     client.readStates.set(r.id, { lastMessageId: String(r.last_message_id ?? 0), mentionCount: r.mention_count ?? 0 });
   }
