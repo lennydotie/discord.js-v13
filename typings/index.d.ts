@@ -3986,6 +3986,13 @@ export interface MCPServerOptions {
   readOnly?: boolean;
   draftsFile?: string;
   styleFile?: string;
+  push?: MCPPushOptions;
+}
+
+export interface MCPPushOptions {
+  guilds?: Snowflake[];
+  categories?: Snowflake[];
+  dms?: boolean;
 }
 
 export interface ReadState {
