@@ -22,6 +22,15 @@ class MessageCreateAction extends Action {
       const message = existing ?? channel.messages._add(data);
       channel.lastMessageId = data.id;
 
+      // Keep read state in sync: own messages mark the channel read, DMs and mentions add to the count
+      const self = data.author?.id === client.user?.id;
+      if (self || channel.type === 'DM' || channel.type === 'GROUP_DM' || message.mentions.has(client.user)) {
+        const state = client.readStates.get(channel.id) ?? { lastMessageId: '0', mentionCount: 0 };
+        if (self) Object.assign(state, { lastMessageId: data.id, mentionCount: 0 });
+        else state.mentionCount++;
+        client.readStates.set(channel.id, state);
+      }
+
       /**
        * Emitted whenever a message is created.
        * @event Client#messageCreate

@@ -55,6 +55,7 @@
   },
   "homepage": "https://github.com/aiko-chan-ai/discord.js-selfbot-v13#readme",
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.19.0",
     "@discordjs/builders": "^1.6.3",
     "@discordjs/collection": "^2.1.1",
     "@modelcontextprotocol/sdk": "^1.32.2",

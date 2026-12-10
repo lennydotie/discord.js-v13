@@ -153,6 +153,12 @@ class Client extends BaseClient {
     this.relationships = new RelationshipManager(this);
 
     /**
+     * Channel read states, keyed by channel ID. Filled on READY and kept updated by acks and new messages.
+     * @type {Collection<Snowflake, ReadState>}
+     */
+    this.readStates = new Collection();
+
+    /**
      * Manages the API methods
      * @type {BillingManager}
      */
@@ -574,6 +580,12 @@ class Client extends BaseClient {
    * @property {PermissionResolvable} [permissions] Permissions to request
    * @property {GuildResolvable} [guild] Guild to preselect
    * @property {boolean} [disableGuildSelect] Whether to disable the guild selection
+   */
+
+  /**
+   * @typedef {Object} ReadState
+   * @property {Snowflake} lastMessageId The last message ID that was read in the channel
+   * @property {number} mentionCount Unread mentions (DMs count every message)
    */
 
   /**

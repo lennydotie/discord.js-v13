@@ -35,6 +35,13 @@ module.exports = (client, { d: data }, shard) => {
   // Relationship
   client.relationships._setup(data.relationships);
 
+  // Read states (versioned object with `entries`, or a plain array)
+  client.readStates.clear();
+  for (const r of data.read_state?.entries ?? data.read_state ?? []) {
+    if (r.read_state_type) continue; // Non-channel read states
+    client.readStates.set(r.id, { lastMessageId: String(r.last_message_id ?? 0), mentionCount: r.mention_count ?? 0 });
+  }
+
   // ClientSetting
   client.settings._patch(data.user_settings);
 

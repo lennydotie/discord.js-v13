@@ -1,5 +1,8 @@
 'use strict';
 
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
 const { McpServer } = require('@modelcontextprotocol/sdk/server/mcp.js');
 const { StdioServerTransport } = require('@modelcontextprotocol/sdk/server/stdio.js');
 const { z } = require('zod');
@@ -39,7 +42,14 @@ class MCPServer {
    * @param {Client} client The logged-in client to expose
    * @param {MCPServerOptions} [options] Server options
    */
-  constructor(client, { name = 'discord-selfbot', readOnly = false } = {}) {
+  constructor(
+    client,
+    {
+      name = 'discord-selfbot',
+      readOnly = false,
+      draftsFile = path.join(os.homedir(), '.discord-selfbot-mcp-drafts.json'),
+    } = {},
+  ) {
     /**
      * The client this server controls
      * @type {Client}
@@ -58,6 +68,21 @@ class MCPServer {
       return c;
     };
     const fetchMessage = async (channelId, messageId) => (await fetchChannel(channelId)).messages.fetch(messageId);
+    const send = async (channelId, content, replyTo, files) =>
+      message(
+        await (
+          await fetchChannel(channelId)
+        ).send({ content, files, reply: replyTo ? { messageReference: replyTo } : undefined }),
+      );
+
+    const drafts = new Map(
+      fs.existsSync(draftsFile) ? JSON.parse(fs.readFileSync(draftsFile, 'utf8')).map(d => [d.id, d]) : [],
+    );
+    const saveDrafts = () => fs.writeFileSync(draftsFile, JSON.stringify([...drafts.values()], null, 2));
+    const getDraft = draftId => {
+      if (!drafts.has(draftId)) throw new Error(`Unknown draft ${draftId}`);
+      return drafts.get(draftId);
+    };
     const tool = (toolName, description, inputSchema, fn, write = false) => {
       if (write && readOnly) return;
       this.server.registerTool(
@@ -206,7 +231,157 @@ class MCPServer {
       },
     );
 
+    tool(
+      'search_messages',
+      'Search messages in a guild (guild_id) or a single channel/DM (channel_id). Max 25 per page; use offset to page.',
+      {
+        guild_id: id.optional(),
+        channel_id: id.optional(),
+        content: z.string().optional(),
+        author_id: id.optional(),
+        mentions_id: id.optional().describe('Only messages mentioning this user'),
+        has: z.array(z.enum(['link', 'embed', 'file', 'video', 'image', 'sound', 'sticker'])).optional(),
+        limit: z.int().min(1).max(25).optional(),
+        offset: z.int().min(0).optional(),
+      },
+      async a => {
+        if (!a.guild_id && !a.channel_id) throw new Error('guild_id or channel_id is required');
+        const c = a.channel_id
+          ? await fetchChannel(a.channel_id)
+          : (await client.guilds.fetch(a.guild_id)).channels.cache.find(ch => ch.messages);
+        const res = await c.messages.search({
+          content: a.content,
+          authors: a.author_id ? [a.author_id] : [],
+          mentions: a.mentions_id ? [a.mentions_id] : [],
+          has: a.has ?? [],
+          channels: a.channel_id && c.guildId ? [a.channel_id] : [],
+          limit: a.limit ?? 25,
+          offset: a.offset ?? 0,
+          pinned: undefined,
+        });
+        return { total: res.total, messages: res.messages.map(message) };
+      },
+    );
+
+    // Read / unread
+    tool(
+      'list_unread',
+      'List channels and DMs with unread messages, most mentions first. mentionCount counts pings (and every DM).',
+      { guild_id: id.optional(), mentions_only: z.boolean().optional() },
+      ({ guild_id, mentions_only }) =>
+        client.channels.cache
+          .filter(c => {
+            const s = client.readStates.get(c.id);
+            return (
+              s &&
+              c.lastMessageId &&
+              (!guild_id || c.guildId === guild_id) &&
+              (!mentions_only || s.mentionCount > 0) &&
+              BigInt(c.lastMessageId) > BigInt(s.lastMessageId)
+            );
+          })
+          .map(c => ({
+            ...channel(c),
+            guildName: c.guild?.name ?? null,
+            mentionCount: client.readStates.get(c.id).mentionCount,
+            lastReadId: client.readStates.get(c.id).lastMessageId,
+          }))
+          .sort((a, b) => b.mentionCount - a.mentionCount),
+    );
+
+    tool(
+      'get_unread_messages',
+      'Fetch the unread messages in a channel (oldest first). Does not mark them read.',
+      { channel_id: id, limit: z.int().min(1).max(100).optional() },
+      async ({ channel_id, limit = 50 }) =>
+        (await fetchChannel(channel_id)).messages
+          .fetch({ limit, after: client.readStates.get(channel_id)?.lastMessageId ?? '0' })
+          .then(c => c.map(message).reverse()),
+    );
+
+    tool(
+      'mark_read',
+      'Mark a channel/DM read (up to message_id, default latest), or a whole guild with guild_id.',
+      { channel_id: id.optional(), message_id: id.optional(), guild_id: id.optional() },
+      async ({ channel_id, message_id, guild_id }) => {
+        if (guild_id) return (await client.guilds.fetch(guild_id)).markAsRead().then(() => ({ ok: true }));
+        if (!channel_id) throw new Error('channel_id or guild_id is required');
+        const c = await fetchChannel(channel_id);
+        await (await c.messages.fetch(message_id ?? c.lastMessageId)).markRead();
+        return { ok: true };
+      },
+    );
+
+    tool(
+      'mark_unread',
+      'Mark a channel unread starting from message_id (that message and everything after it).',
+      { channel_id: id, message_id: id },
+      async ({ channel_id, message_id }) => {
+        const prev = (await (await fetchChannel(channel_id)).messages.fetch({ before: message_id, limit: 1 })).first();
+        if (!prev) throw new Error('Cannot mark the first message of a channel unread');
+        await prev.markUnread();
+        return { ok: true };
+      },
+    );
+
+    // Drafts (stored locally; nothing is sent until send_draft)
+    tool(
+      'draft_reply',
+      'Save a reply draft for review. Nothing is sent to Discord.',
+      { channel_id: id, content: z.string().max(4000), reply_to: id.optional(), note: z.string().optional() },
+      async ({ channel_id, content, reply_to, note }) => {
+        const c = await fetchChannel(channel_id);
+        const draft = {
+          id: SnowflakeUtil.generate(),
+          channelId: channel_id,
+          channelName: c.name ?? c.recipient?.username ?? null,
+          guildName: c.guild?.name ?? null,
+          replyTo: reply_to ?? null,
+          content,
+          note: note ?? null,
+          createdAt: new Date().toISOString(),
+        };
+        drafts.set(draft.id, draft);
+        saveDrafts();
+        return draft;
+      },
+    );
+
+    tool('list_drafts', 'List saved reply drafts.', {}, () => [...drafts.values()]);
+
+    tool(
+      'update_draft',
+      'Edit a saved draft.',
+      { draft_id: z.string(), content: z.string().max(4000).optional(), note: z.string().optional() },
+      ({ draft_id, content, note }) => {
+        const draft = Object.assign(getDraft(draft_id), content && { content }, note && { note });
+        saveDrafts();
+        return draft;
+      },
+    );
+
+    tool('discard_draft', 'Delete a saved draft without sending.', { draft_id: z.string() }, ({ draft_id }) => {
+      getDraft(draft_id);
+      drafts.delete(draft_id);
+      saveDrafts();
+      return { discarded: draft_id };
+    });
+
     // Write
+    tool(
+      'send_draft',
+      'Send a saved draft to Discord, then remove it from the queue.',
+      { draft_id: z.string() },
+      async ({ draft_id }) => {
+        const draft = getDraft(draft_id);
+        const sent = await send(draft.channelId, draft.content, draft.replyTo);
+        drafts.delete(draft_id);
+        saveDrafts();
+        return sent;
+      },
+      true,
+    );
+
     tool(
       'send_message',
       'Send a message to a channel, optionally replying to a message and attaching files by URL.',
@@ -216,16 +391,7 @@ class MCPServer {
         reply_to: id.optional(),
         files: z.array(z.string().url()).optional(),
       },
-      async ({ channel_id, content, reply_to, files }) =>
-        message(
-          await (
-            await fetchChannel(channel_id)
-          ).send({
-            content,
-            files,
-            reply: reply_to ? { messageReference: reply_to } : undefined,
-          }),
-        ),
+      ({ channel_id, content, reply_to, files }) => send(channel_id, content, reply_to, files),
       true,
     );
 
@@ -328,5 +494,7 @@ module.exports = MCPServer;
 /**
  * @typedef {Object} MCPServerOptions
  * @property {string} [name='discord-selfbot'] Server name reported to MCP clients
- * @property {boolean} [readOnly=false] Only register read tools
+ * @property {boolean} [readOnly=false] Don't register tools that post or change things on Discord
+ * (drafting, read/unread marking and reading stay available)
+ * @property {string} [draftsFile='~/.discord-selfbot-mcp-drafts.json'] Where reply drafts are saved
  */

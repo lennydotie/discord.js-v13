@@ -875,6 +875,7 @@ export class Client<Ready extends boolean = boolean> extends BaseClient {
   public fetchGuildWidget(guild: GuildResolvable): Promise<Widget>;
   public refreshAttachmentURL(...urls: string[]): Promise<{ original: string; refreshed: string }[]>;
   public sleep(timeout: number): Promise<void>;
+  public readStates: Collection<Snowflake, ReadState>;
   public startMCP(options?: MCPServerOptions, transport?: Transport): Promise<MCPServer>;
   public login(token?: string): Promise<string>;
   /** @deprecated This method will not be updated until I find the most convenient way to implement MFA. */
@@ -3983,6 +3984,12 @@ export class Webhook extends WebhookMixin() {
 export interface MCPServerOptions {
   name?: string;
   readOnly?: boolean;
+  draftsFile?: string;
+}
+
+export interface ReadState {
+  lastMessageId: Snowflake;
+  mentionCount: number;
 }
 
 export class MCPServer {

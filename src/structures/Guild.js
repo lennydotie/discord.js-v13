@@ -1489,8 +1489,11 @@ class Guild extends AnonymousGuild {
    * const guild = client.guilds.cache.get('id');
    * guild.markAsRead();
    */
-  markAsRead() {
-    return this.client.api.guilds(this.id).ack.post();
+  async markAsRead() {
+    await this.client.api.guilds(this.id).ack.post();
+    for (const c of this.channels.cache.values()) {
+      if (c.lastMessageId) this.client.readStates.set(c.id, { lastMessageId: c.lastMessageId, mentionCount: 0 });
+    }
   }
 
   /**

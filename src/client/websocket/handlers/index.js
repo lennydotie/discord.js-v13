@@ -32,6 +32,7 @@ const handlers = Object.fromEntries([
   ['CHANNEL_UPDATE', require('./CHANNEL_UPDATE')],
   ['CHANNEL_PINS_UPDATE', require('./CHANNEL_PINS_UPDATE')],
   ['MESSAGE_CREATE', require('./MESSAGE_CREATE')],
+  ['MESSAGE_ACK', require('./MESSAGE_ACK')],
   ['MESSAGE_DELETE', require('./MESSAGE_DELETE')],
   ['MESSAGE_UPDATE', require('./MESSAGE_UPDATE')],
   ['MESSAGE_DELETE_BULK', require('./MESSAGE_DELETE_BULK')],
