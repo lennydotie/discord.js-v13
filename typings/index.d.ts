@@ -3985,6 +3985,7 @@ export interface MCPServerOptions {
   name?: string;
   readOnly?: boolean;
   draftsFile?: string;
+  styleFile?: string;
 }
 
 export interface ReadState {
