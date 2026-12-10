@@ -195,6 +195,8 @@ import {
   APIMediaGalleryItem,
 } from './rawDataTypes';
 import { Socket } from 'node:dgram';
+import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { Transport } from '@modelcontextprotocol/sdk/shared/transport.js';
 
 //#region Classes
 
@@ -873,6 +875,7 @@ export class Client<Ready extends boolean = boolean> extends BaseClient {
   public fetchGuildWidget(guild: GuildResolvable): Promise<Widget>;
   public refreshAttachmentURL(...urls: string[]): Promise<{ original: string; refreshed: string }[]>;
   public sleep(timeout: number): Promise<void>;
+  public startMCP(options?: MCPServerOptions, transport?: Transport): Promise<MCPServer>;
   public login(token?: string): Promise<string>;
   /** @deprecated This method will not be updated until I find the most convenient way to implement MFA. */
   public passLogin(email: string, password: string): Promise<string | null>;
@@ -3975,6 +3978,18 @@ export class Webhook extends WebhookMixin() {
     sourceGuild: Guild | APIPartialGuild;
     sourceChannel: NewsChannel | APIPartialChannel;
   };
+}
+
+export interface MCPServerOptions {
+  name?: string;
+  readOnly?: boolean;
+}
+
+export class MCPServer {
+  public constructor(client: Client<true>, options?: MCPServerOptions);
+  public client: Client<true>;
+  public server: McpServer;
+  public start(transport?: Transport): Promise<this>;
 }
 
 export class WebhookClient extends WebhookMixin(BaseClient) {

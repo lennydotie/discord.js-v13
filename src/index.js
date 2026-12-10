@@ -3,6 +3,7 @@
 // "Root" classes (starting points)
 exports.BaseClient = require('./client/BaseClient');
 exports.Client = require('./client/Client');
+exports.MCPServer = require('./client/MCPServer');
 /** @deprecated This will be removed in the next major version */
 exports.Shard = require('./sharding/Shard');
 /** @deprecated This will be removed in the next major version */

@@ -586,6 +586,18 @@ class Client extends BaseClient {
     return new Promise(r => setTimeout(r, timeout));
   }
 
+  /**
+   * Starts a Model Context Protocol server exposing this client to AI agents (stdio by default).
+   * <warn>Anything connected to it can act as your account. Use `readOnly` unless you need write access.</warn>
+   * @param {MCPServerOptions} [options] Server options
+   * @param {Transport} [transport] MCP transport, defaults to stdio
+   * @returns {Promise<MCPServer>}
+   */
+  startMCP(options, transport) {
+    const MCPServer = require('./MCPServer');
+    return new MCPServer(this, options).start(transport);
+  }
+
   toJSON() {
     return super.toJSON({
       readyAt: false,

@@ -4,6 +4,9 @@
   "description": "An unofficial discord.js fork for creating selfbots",
   "main": "./src/index.js",
   "types": "./typings/index.d.ts",
+  "bin": {
+    "discord-selfbot-mcp": "./bin/mcp.js"
+  },
   "scripts": {
     "all": "npm run build && npm publish",
     "test": "npm run lint:all && npm run docs:test && npm run test:typescript",
@@ -21,7 +24,8 @@
   },
   "files": [
     "src",
-    "typings"
+    "typings",
+    "bin"
   ],
   "directories": {
     "lib": "src",
@@ -53,6 +57,7 @@
   "dependencies": {
     "@discordjs/builders": "^1.6.3",
     "@discordjs/collection": "^2.1.1",
+    "@modelcontextprotocol/sdk": "^1.32.2",
     "@sapphire/async-queue": "^1.5.5",
     "@sapphire/shapeshift": "^4.0.0",
     "discord-api-types": "^0.38.15",
@@ -65,7 +70,8 @@
     "tree-kill": "^1.2.2",
     "undici": "^7.11.0",
     "werift-rtp": "^0.8.4",
-    "ws": "^8.16.0"
+    "ws": "^8.16.0",
+    "zod": "^4.6.7"
   },
   "engines": {
     "node": ">=20.18"
