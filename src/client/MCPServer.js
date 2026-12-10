@@ -4,6 +4,7 @@ const { McpServer } = require('@modelcontextprotocol/sdk/server/mcp.js');
 const { StdioServerTransport } = require('@modelcontextprotocol/sdk/server/stdio.js');
 const { z } = require('zod');
 const { version } = require('../../package.json');
+const SnowflakeUtil = require('../util/SnowflakeUtil');
 
 const id = z.string().regex(/^\d{16,21}$/, 'Snowflake ID');
 const text = data => ({ content: [{ type: 'text', text: JSON.stringify(data, null, 2) }] });
@@ -140,6 +141,69 @@ class MCPServer {
 
     tool('list_relationships', 'List friends, blocked users and pending requests.', {}, () =>
       client.relationships.toJSON(),
+    );
+
+    tool(
+      'get_mentions',
+      'Check pings, newest first: direct @user mentions (incl. reply pings), @role mentions for roles you have, ' +
+        '@everyone/@here, and DMs from others. Use `after` to only get items since your last check.',
+      {
+        types: z.array(z.enum(['user', 'role', 'everyone', 'dm'])).optional(),
+        limit: z.int().min(1).max(100).optional(),
+        guild_id: id.optional(),
+        after: z.string().optional().describe('Message ID or ISO date; only return newer items'),
+      },
+      async ({ types = ['user', 'role', 'everyone', 'dm'], limit = 25, guild_id, after }) => {
+        const min = after && (/^\d+$/.test(after) ? after : SnowflakeUtil.generate(new Date(after)));
+        const newer = msgId => !min || BigInt(msgId) > BigInt(min);
+        const out = [];
+
+        if (types.some(t => t !== 'dm')) {
+          const raw = await client.api.users('@me').mentions.get({
+            query: { limit, roles: types.includes('role'), everyone: types.includes('everyone'), guild_id },
+          });
+          for (const m of raw) {
+            const type = m.mentions.some(u => u.id === client.user.id)
+              ? 'user'
+              : m.mention_everyone
+              ? 'everyone'
+              : m.mention_roles.length
+              ? 'role'
+              : null;
+            if (!types.includes(type) || !newer(m.id)) continue;
+            const guild = client.guilds.cache.get(m.guild_id);
+            out.push({
+              type,
+              id: m.id,
+              guildId: m.guild_id,
+              guildName: guild?.name,
+              channelId: m.channel_id,
+              channelName: client.channels.cache.get(m.channel_id)?.name,
+              author: user(m.author),
+              content: m.content,
+              createdAt: m.timestamp,
+              roles: m.mention_roles.map(r => ({ id: r, name: guild?.roles.cache.get(r)?.name })),
+            });
+          }
+        }
+
+        if (types.includes('dm')) {
+          const dms = client.channels.cache
+            .filter(c => (c.type === 'DM' || c.type === 'GROUP_DM') && c.lastMessageId && newer(c.lastMessageId))
+            .sort(
+              (a, b) =>
+                b.lastMessageId.length - a.lastMessageId.length || b.lastMessageId.localeCompare(a.lastMessageId),
+            )
+            .first(10);
+          for (const c of dms) {
+            for (const m of (await c.messages.fetch({ limit: 10, after: min || undefined })).values()) {
+              if (m.author.id !== client.user.id) out.push({ type: 'dm', ...message(m), channelName: c.name ?? null });
+            }
+          }
+        }
+
+        return out.sort((a, b) => b.id.length - a.id.length || b.id.localeCompare(a.id)).slice(0, limit);
+      },
     );
 
     // Write
